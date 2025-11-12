@@ -1,7 +1,7 @@
 import cv2
 import os
 
-def resize_image(input_path, output_path, size):
+def resizeImage(input_path, output_path, size):
     """
     Resize an image to the specified size and save it to the output path.
 
@@ -19,7 +19,7 @@ def resize_image(input_path, output_path, size):
     resized_image = cv2.resize(image, size)
     cv2.imwrite(output_path, resized_image)
 
-def process_dataset(src_dir, dest_dir, size):
+def processDataset(src_dir, dest_dir, size, skip_existing=True, failed_files=None):
     """
     Recursively process all images in the source directory and its subdirectories,
     preserving the directory structure in the destination directory.
@@ -29,7 +29,12 @@ def process_dataset(src_dir, dest_dir, size):
     - src_dir: str, path to the source directory containing images.
     - dest_dir: str, path to the destination directory to save processed images.
     - size: tuple, desired size (width, height) for the output image resolution.
+    - skip_existing: bool, if True, skip files that already exist in the destination
+      (default: True). If False, existing files will be overwritten.
     """
+
+    if failed_files is None:
+        failed_files = []
 
     if not os.path.exists(src_dir):
         raise ValueError(f"Source directory {src_dir} does not exist.")
@@ -43,13 +48,36 @@ def process_dataset(src_dir, dest_dir, size):
         dest_path = os.path.join(dest_dir, item)
 
         if os.path.isdir(src_path):
-            process_dataset(src_path, dest_path, size) # Recursively process subdirectories
+            # Recursively process subdirectories
+            processDataset(src_path, dest_path, size, skip_existing=skip_existing, failed_files=failed_files)
         elif item.lower().endswith(('.png', '.jpg', '.jpeg', '.bmp', '.tiff')):
-            resize_image(src_path, dest_path, size)
+            if skip_existing and os.path.exists(dest_path):
+                print(f"Skipping existing file: {dest_path}")
+                continue
+
+            print(f"Processing image: {src_path} -> {dest_path}")
+            try:
+                resizeImage(src_path, dest_path, size)
+            except Exception as e:
+                print(f"Failed to process: {src_path} - Error: {str(e)}")
+                failed_files.append((src_path, str(e)))
+    
+    return failed_files
 
 if __name__ == "__main__":
     src_dir = os.path.join("data", "raw_dataset")
     dest_dir = os.path.join("data", "processed_dataset")
     output_size = (320, 240) # width, height
 
-    process_dataset(src_dir, dest_dir, output_size)
+    failed_files = processDataset(src_dir, dest_dir, output_size)
+    
+    # Print summary at the end
+    print("\n" + "="*60)
+    if failed_files:
+        print(f"Processing completed with {len(failed_files)} failed file(s):")
+        for src_path, error in failed_files:
+            print(f"  - {src_path}")
+            print(f"    Error: {error}")
+    else:
+        print("All files processed successfully!")
+    print("="*60)
